@@ -1,0 +1,25 @@
+# Create final cleaned public dataset
+public_cleaned_df = public_five_df.copy()
+
+# Remove rows with invalid numerical sensor values
+public_cleaned_df = public_cleaned_df.replace(
+    [np.inf, -np.inf], np.nan
+)
+
+public_cleaned_df = public_cleaned_df.dropna(
+    subset=["user", "timestamp", "x", "y", "z", "activity"]
+)
+
+public_cleaned_df = public_cleaned_df.reset_index(drop=True)
+
+print("FINAL CLEANED PUBLIC DATASET")
+print("----------------------------")
+print("Dataset shape:", public_cleaned_df.shape)
+print("Missing values:", public_cleaned_df.isnull().sum().sum())
+print("Duplicate records:", public_cleaned_df.duplicated().sum())
+
+print("\nACTIVITY DISTRIBUTION:")
+print(public_cleaned_df["activity"].value_counts())
+
+print("\nDATA TYPES:")
+print(public_cleaned_df.dtypes)
