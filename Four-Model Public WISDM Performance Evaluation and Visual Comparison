@@ -1,0 +1,237 @@
+
+# STEP 6: FOUR-MODEL PUBLIC WISDM PERFORMANCE COMPARISON
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import time
+
+from sklearn.metrics import (
+    accuracy_score, balanced_accuracy_score,
+    precision_score, recall_score, f1_score,
+    confusion_matrix, classification_report,
+    cohen_kappa_score, matthews_corrcoef,
+    log_loss, roc_curve, auc
+)
+from sklearn.preprocessing import label_binarize
+
+# Consistent class order
+classes = label_encoder_dl.classes_
+num_classes = len(classes)
+
+# ML predictions
+dt_pred = dt_model.predict(X_test)
+rf_pred = rf_model.predict(X_test)
+
+dt_prob = dt_model.predict_proba(X_test)
+rf_prob = rf_model.predict_proba(X_test)
+
+# Reorder ML probability columns to DL class order
+dt_prob = dt_prob[:, [
+    list(dt_model.classes_).index(c) for c in classes
+]]
+rf_prob = rf_prob[:, [
+    list(rf_model.classes_).index(c) for c in classes
+]]
+
+# DL predictions
+cnn_prob = cnn_model.predict(X_dl_test_scaled, verbose=0)
+lstm_prob = lstm_model.predict(X_dl_test_scaled, verbose=0)
+
+cnn_pred = classes[np.argmax(cnn_prob, axis=1)]
+lstm_pred = classes[np.argmax(lstm_prob, axis=1)]
+
+# Convert all labels to a consistent string representation
+y_test_common = np.asarray(y_test).astype(str)
+y_dl_test_common = classes[y_dl_test_encoded].astype(str)
+
+# Calculate specificity and FPR from multiclass confusion matrix
+def calculate_specificity_fpr(y_true, y_pred):
+    cm = confusion_matrix(y_true, y_pred, labels=classes)
+    specificity = []
+    fpr = []
+
+    for i in range(len(classes)):
+        tp = cm[i, i]
+        fn = cm[i, :].sum() - tp
+        fp = cm[:, i].sum() - tp
+        tn = cm.sum() - tp - fn - fp
+
+        specificity.append(tn / (tn + fp) if (tn + fp) else 0)
+        fpr.append(fp / (fp + tn) if (fp + tn) else 0)
+
+    return np.mean(specificity), np.mean(fpr)
+
+models = {
+    "Decision Tree": (y_test_common, dt_pred, dt_prob, dt_training_time),
+    "Random Forest": (y_test_common, rf_pred, rf_prob, rf_training_time),
+    "1D CNN": (y_dl_test_common, cnn_pred, cnn_prob, cnn_training_time),
+    "LSTM": (y_dl_test_common, lstm_pred, lstm_prob, lstm_training_time)
+}
+
+# Overall evaluation
+overall_results = []
+activity_results = []
+confusion_matrices = {}
+
+for model_name, (true, pred, prob, train_time) in models.items():
+
+    spec, fpr = calculate_specificity_fpr(true, pred)
+
+    overall_results.append({
+        "Model": model_name,
+        "Accuracy (%)": accuracy_score(true, pred) * 100,
+        "Balanced Accuracy (%)": balanced_accuracy_score(true, pred) * 100,
+        "Macro Precision (%)": precision_score(true, pred, average="macro", zero_division=0) * 100,
+        "Macro Recall (%)": recall_score(true, pred, average="macro", zero_division=0) * 100,
+        "Macro F1 (%)": f1_score(true, pred, average="macro", zero_division=0) * 100,
+        "Weighted F1 (%)": f1_score(true, pred, average="weighted", zero_division=0) * 100,
+        "Specificity (%)": spec * 100,
+        "False Positive Rate (%)": fpr * 100,
+        "Cohen Kappa": cohen_kappa_score(true, pred),
+        "MCC": matthews_corrcoef(true, pred),
+        "Log Loss": log_loss(true, prob, labels=classes),
+        "Training Time (s)": train_time
+    })
+
+    report = classification_report(
+        true, pred, labels=classes,
+        target_names=classes, output_dict=True, zero_division=0
+    )
+
+    for activity in classes:
+        activity_results.append({
+            "Model": model_name,
+            "Activity": activity,
+            "Precision (%)": report[activity]["precision"] * 100,
+            "Recall (%)": report[activity]["recall"] * 100,
+            "F1-score (%)": report[activity]["f1-score"] * 100
+        })
+
+    confusion_matrices[model_name] = confusion_matrix(
+        true, pred, labels=classes
+    )
+
+overall_df = pd.DataFrame(overall_results)
+activity_df = pd.DataFrame(activity_results)
+
+print("FOUR-MODEL PUBLIC WISDM PERFORMANCE")
+print("=" * 75)
+display(overall_df.round(4))
+
+print("\nACTIVITY-WISE PERFORMANCE")
+display(activity_df.round(2))
+
+# Chart 1: Overall metrics
+metric_columns = [
+    "Accuracy (%)", "Balanced Accuracy (%)",
+    "Macro Precision (%)", "Macro Recall (%)",
+    "Macro F1 (%)", "Weighted F1 (%)"
+]
+
+overall_df.set_index("Model")[metric_columns].plot(
+    kind="bar", figsize=(15, 7), ylim=(0, 100)
+)
+plt.title("Public WISDM: Four-Model Overall Performance")
+plt.ylabel("Score (%)")
+plt.xticks(rotation=0)
+plt.legend(bbox_to_anchor=(1.02, 1))
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.savefig("Public_WISDM_Four_Model_Overall_Performance.png", dpi=300)
+plt.show()
+
+# Chart 2: Specificity and false-positive rate
+overall_df.set_index("Model")[
+    ["Specificity (%)", "False Positive Rate (%)"]
+].plot(kind="bar", figsize=(12, 6), ylim=(0, 100))
+plt.title("Public WISDM: Specificity and False Positive Rate")
+plt.ylabel("Percentage (%)")
+plt.xticks(rotation=0)
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.savefig("Public_WISDM_Four_Model_Specificity_FPR.png", dpi=300)
+plt.show()
+
+# Chart 3: Activity-wise F1
+activity_pivot = activity_df.pivot(
+    index="Activity", columns="Model", values="F1-score (%)"
+)
+activity_pivot.plot(kind="bar", figsize=(15, 7), ylim=(0, 100))
+plt.title("Public WISDM: Activity-Wise F1-Score Comparison")
+plt.ylabel("F1-score (%)")
+plt.xticks(rotation=25, ha="right")
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.savefig("Public_WISDM_Four_Model_Activity_F1.png", dpi=300)
+plt.show()
+
+# Chart 4: Four confusion matrices
+fig, axes = plt.subplots(2, 2, figsize=(16, 13))
+
+for ax, (name, cm) in zip(axes.flat, confusion_matrices.items()):
+    sns.heatmap(
+        cm, annot=True, fmt="d", cmap="Blues",
+        xticklabels=classes, yticklabels=classes, ax=ax
+    )
+    ax.set_title(name)
+    ax.set_xlabel("Predicted Activity")
+    ax.set_ylabel("Actual Activity")
+    ax.tick_params(axis="x", rotation=35)
+    ax.tick_params(axis="y", rotation=0)
+
+plt.suptitle("Public WISDM: Four-Model Confusion Matrices", fontsize=16)
+plt.tight_layout()
+plt.savefig("Public_WISDM_Four_Model_Confusion_Matrices.png", dpi=300)
+plt.show()
+
+# Chart 5: ROC curves, one-vs-rest
+fig, axes = plt.subplots(2, 2, figsize=(15, 12))
+
+for ax, (name, (true, pred, prob, train_time)) in zip(
+    axes.flat, models.items()
+):
+    binary_true = label_binarize(true, classes=classes)
+
+    for i, activity in enumerate(classes):
+        fpr_values, tpr_values, _ = roc_curve(
+            binary_true[:, i], prob[:, i]
+        )
+        roc_auc = auc(fpr_values, tpr_values)
+
+        ax.plot(
+            fpr_values, tpr_values,
+            label=f"{activity} (AUC={roc_auc:.2f})"
+        )
+
+    ax.plot([0, 1], [0, 1], "k--")
+    ax.set_title(name)
+    ax.set_xlabel("False Positive Rate")
+    ax.set_ylabel("True Positive Rate")
+    ax.legend(fontsize=7)
+    ax.grid(alpha=0.3)
+
+plt.suptitle("Public WISDM: Four-Model ROC Curves", fontsize=16)
+plt.tight_layout()
+plt.savefig("Public_WISDM_Four_Model_ROC_Curves.png", dpi=300)
+plt.show()
+
+# Chart 6: Training time
+overall_df.set_index("Model")["Training Time (s)"].plot(
+    kind="bar", figsize=(10, 5)
+)
+plt.title("Public WISDM: Model Training Time Comparison")
+plt.ylabel("Seconds")
+plt.xticks(rotation=0)
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.savefig("Public_WISDM_Four_Model_Training_Time.png", dpi=300)
+plt.show()
+
+# Save evaluation tables
+overall_df.to_csv("Public_WISDM_Four_Model_Overall_Metrics.csv", index=False)
+activity_df.to_csv("Public_WISDM_Four_Model_Activity_Metrics.csv", index=False)
+
+print("\nALL FOUR MODELS EVALUATED.")
+print("All comparison charts and CSV files saved.")
