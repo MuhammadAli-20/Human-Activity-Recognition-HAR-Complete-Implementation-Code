@@ -1,0 +1,251 @@
+# STEP 5: PREPARE P01 SEQUENCES FOR CNN AND LSTM
+
+import numpy as np
+from sklearn.preprocessing import LabelEncoder
+
+WINDOW_SIZE = 50
+STEP_SIZE = 25
+AXES = ["x", "y", "z"]
+
+X_p01_sequences = []
+y_p01_sequences = []
+recording_p01_sequences = []
+
+for recording, df in group_cleaned_df.groupby("recording", sort=True):
+
+    df = df.sort_values("seconds_elapsed").reset_index(drop=True)
+
+    sensor_data = df[AXES].to_numpy(dtype=np.float32)
+    activity = df["activity"].iloc[0]
+
+    for start in range(0, len(sensor_data) - WINDOW_SIZE + 1, STEP_SIZE):
+        end = start + WINDOW_SIZE
+
+        X_p01_sequences.append(sensor_data[start:end])
+        y_p01_sequences.append(activity)
+        recording_p01_sequences.append(recording)
+
+X_p01_sequences = np.asarray(X_p01_sequences, dtype=np.float32)
+y_p01_sequences = np.asarray(y_p01_sequences)
+recording_p01_sequences = np.asarray(recording_p01_sequences)
+
+# Apply the scaler fitted on PUBLIC WISDM training data
+X_p01_scaled = scaler_dl.transform(
+    X_p01_sequences.reshape(-1, 3)
+).reshape(-1, WINDOW_SIZE, 3)
+
+# Encode labels using the PUBLIC WISDM label encoder
+y_p01_encoded = label_encoder_dl.transform(y_p01_sequences)
+
+print("P01 DEEP LEARNING SEQUENCE PREPARATION")
+print("=" * 55)
+print("Sequence shape:", X_p01_sequences.shape)
+print("Scaled sequence shape:", X_p01_scaled.shape)
+print("Encoded labels shape:", y_p01_encoded.shape)
+print("Number of sequences:", len(X_p01_sequences))
+print("Number of recordings:", len(np.unique(recording_p01_sequences)))
+print("Activity classes:", label_encoder_dl.classes_)
+
+print("\nP01 ACTIVITY WINDOW DISTRIBUTION")
+unique, counts = np.unique(y_p01_sequences, return_counts=True)
+
+for activity, count in zip(unique, counts):
+    print(f"{activity}: {count}")
+
+print("\nPUBLIC SCALER APPLIED SUCCESSFULLY")
+
+# STEP 6: CNN AND LSTM EVALUATION ON P01 GROUP DATA
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    confusion_matrix,
+    classification_report
+)
+
+class_names = label_encoder_dl.classes_
+class_ids = np.arange(len(class_names))
+
+models = {
+    "1D CNN": cnn_model,
+    "LSTM": lstm_model
+}
+
+results = {}
+activity_results = []
+overall_results = []
+
+for model_name, model in models.items():
+
+    print("\n" + "=" * 60)
+    print(model_name.upper(), "EVALUATION ON P01")
+    print("=" * 60)
+
+    probabilities = model.predict(X_p01_scaled, verbose=0)
+    predictions = np.argmax(probabilities, axis=1)
+
+    results[model_name] = {
+        "predictions": predictions,
+        "probabilities": probabilities,
+        "confusion_matrix": confusion_matrix(
+            y_p01_encoded, predictions, labels=class_ids
+        )
+    }
+
+    accuracy = accuracy_score(y_p01_encoded, predictions)
+    balanced_accuracy = balanced_accuracy_score(
+        y_p01_encoded, predictions
+    )
+    precision = precision_score(
+        y_p01_encoded, predictions, average="macro", zero_division=0
+    )
+    recall = recall_score(
+        y_p01_encoded, predictions, average="macro", zero_division=0
+    )
+    f1 = f1_score(
+        y_p01_encoded, predictions, average="macro", zero_division=0
+    )
+
+    overall_results.append({
+        "Model": model_name,
+        "Accuracy": accuracy * 100,
+        "Balanced Accuracy": balanced_accuracy * 100,
+        "Macro Precision": precision * 100,
+        "Macro Recall": recall * 100,
+        "Macro F1-score": f1 * 100
+    })
+
+    print(f"Accuracy:           {accuracy * 100:.2f}%")
+    print(f"Balanced Accuracy: {balanced_accuracy * 100:.2f}%")
+    print(f"Macro Precision:   {precision * 100:.2f}%")
+    print(f"Macro Recall:      {recall * 100:.2f}%")
+    print(f"Macro F1-score:    {f1 * 100:.2f}%")
+
+    print("\nCLASSIFICATION REPORT")
+    print(classification_report(
+        y_p01_encoded,
+        predictions,
+        labels=class_ids,
+        target_names=class_names,
+        zero_division=0
+    ))
+
+    report = classification_report(
+        y_p01_encoded,
+        predictions,
+        labels=class_ids,
+        target_names=class_names,
+        output_dict=True,
+        zero_division=0
+    )
+
+    for activity in class_names:
+        activity_results.append({
+            "Activity": activity,
+            "Model": model_name,
+            "Precision": report[activity]["precision"] * 100,
+            "Recall": report[activity]["recall"] * 100,
+            "F1-score": report[activity]["f1-score"] * 100
+        })
+
+overall_df = pd.DataFrame(overall_results)
+activity_df = pd.DataFrame(activity_results)
+
+# CHART 1: OVERALL MODEL PERFORMANCE
+metrics = [
+    "Accuracy",
+    "Balanced Accuracy",
+    "Macro Precision",
+    "Macro Recall",
+    "Macro F1-score"
+]
+
+ax = overall_df.set_index("Model")[metrics].T.plot(
+    kind="bar", figsize=(12, 6), width=0.75
+)
+ax.set_title("P01 External Evaluation: CNN vs LSTM")
+ax.set_ylabel("Score (%)")
+ax.set_xlabel("Evaluation Metric")
+ax.set_ylim(0, 100)
+ax.tick_params(axis="x", rotation=20)
+ax.legend(title="Model")
+ax.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.savefig(
+    "/kaggle/working/P01_DL_Overall_Model_Performance.png",
+    dpi=300
+)
+plt.show()
+
+# CHART 2: CONFUSION MATRICES
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+for ax, model_name in zip(axes, models.keys()):
+    sns.heatmap(
+        results[model_name]["confusion_matrix"],
+        annot=True,
+        fmt="d",
+        cmap="Blues",
+        xticklabels=class_names,
+        yticklabels=class_names,
+        ax=ax
+    )
+    ax.set_title(f"{model_name} — P01 Confusion Matrix")
+    ax.set_xlabel("Predicted Activity")
+    ax.set_ylabel("Actual Activity")
+    ax.tick_params(axis="x", rotation=35)
+    ax.tick_params(axis="y", rotation=0)
+
+plt.tight_layout()
+plt.savefig(
+    "/kaggle/working/P01_DL_Confusion_Matrices.png",
+    dpi=300
+)
+plt.show()
+
+# CHART 3: ACTIVITY-WISE F1-SCORE
+activity_pivot = activity_df.pivot(
+    index="Activity",
+    columns="Model",
+    values="F1-score"
+)
+
+ax = activity_pivot.plot(
+    kind="bar", figsize=(12, 6), width=0.75
+)
+ax.set_title("P01 Activity-wise F1-score: CNN vs LSTM")
+ax.set_ylabel("F1-score (%)")
+ax.set_xlabel("Activity")
+ax.set_ylim(0, 100)
+ax.tick_params(axis="x", rotation=25)
+ax.legend(title="Model")
+ax.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.savefig(
+    "/kaggle/working/P01_DL_Activity_Wise_F1_Comparison.png",
+    dpi=300
+)
+plt.show()
+
+# SAVE EVALUATION RESULTS
+overall_df.to_csv(
+    "/kaggle/working/P01_DL_Overall_Metrics.csv", index=False
+)
+activity_df.to_csv(
+    "/kaggle/working/P01_DL_Activity_Wise_Metrics.csv", index=False
+)
+
+print("\nP01 CNN AND LSTM EVALUATION COMPLETED")
+print("\nOVERALL METRICS")
+display(overall_df.round(2))
+
+print("\nACTIVITY-WISE METRICS")
+display(activity_df.round(2))
