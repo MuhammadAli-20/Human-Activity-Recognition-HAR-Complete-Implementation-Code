@@ -1,0 +1,16 @@
+# Select the five activities required for the project
+selected_activities = ["A", "B", "C", "D", "E"]
+
+public_five_df = public_df[
+    public_df["activity"].isin(selected_activities)
+].copy()
+
+print("FIVE-ACTIVITY DATASET")
+print("---------------------")
+print("Dataset shape:", public_five_df.shape)
+
+print("\nACTIVITY COUNTS")
+print(public_five_df["activity"].value_counts().sort_index())
+
+print("\nUNIQUE ACTIVITY CODES:")
+print(sorted(public_five_df["activity"].unique()))
