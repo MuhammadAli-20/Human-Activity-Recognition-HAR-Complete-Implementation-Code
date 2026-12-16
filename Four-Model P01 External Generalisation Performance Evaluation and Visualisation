@@ -1,0 +1,225 @@
+# STEP 5: P01 FOUR-MODEL PERFORMANCE DASHBOARD
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import time
+
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    confusion_matrix,
+    classification_report
+)
+
+# --------------------------------------------------
+# 1. GENERATE PREDICTIONS FROM ALL FOUR MODELS
+# --------------------------------------------------
+
+predictions = {}
+inference_times = {}
+
+models = {
+    "Decision Tree": dt_model,
+    "Random Forest": rf_model
+}
+
+for name, model in models.items():
+    start = time.time()
+    predictions[name] = model.predict(X_p01_ml)
+    inference_times[name] = time.time() - start
+
+start = time.time()
+cnn_probabilities = cnn_model.predict(X_p01_scaled, verbose=0)
+cnn_encoded = np.argmax(cnn_probabilities, axis=1)
+predictions["1D CNN"] = label_encoder_dl.inverse_transform(cnn_encoded)
+inference_times["1D CNN"] = time.time() - start
+
+start = time.time()
+lstm_probabilities = lstm_model.predict(X_p01_scaled, verbose=0)
+lstm_encoded = np.argmax(lstm_probabilities, axis=1)
+predictions["LSTM"] = label_encoder_dl.inverse_transform(lstm_encoded)
+inference_times["LSTM"] = time.time() - start
+
+# --------------------------------------------------
+# 2. CALCULATE OVERALL PERFORMANCE
+# --------------------------------------------------
+
+model_names = list(predictions.keys())
+metrics = []
+
+for name, pred in predictions.items():
+    metrics.append({
+        "Model": name,
+        "Accuracy": accuracy_score(y_p01, pred) * 100,
+        "Balanced Accuracy": balanced_accuracy_score(y_p01, pred) * 100,
+        "Precision": precision_score(y_p01, pred, average="macro", zero_division=0) * 100,
+        "Recall": recall_score(y_p01, pred, average="macro", zero_division=0) * 100,
+        "F1-score": f1_score(y_p01, pred, average="macro", zero_division=0) * 100
+    })
+
+p01_results = pd.DataFrame(metrics).set_index("Model")
+
+print("P01 FOUR-MODEL PERFORMANCE")
+display(p01_results.round(2))
+
+# --------------------------------------------------
+# 3. CHART: OVERALL PERFORMANCE COMPARISON
+# --------------------------------------------------
+
+plt.figure(figsize=(12, 6))
+p01_results[["Accuracy", "Precision", "Recall", "F1-score"]].plot(
+    kind="bar",
+    figsize=(12, 6),
+    width=0.8
+)
+plt.title("P01: Overall Performance Comparison of Four Models")
+plt.ylabel("Score (%)")
+plt.xlabel("Model")
+plt.xticks(rotation=0)
+plt.ylim(0, 100)
+plt.legend(title="Metric")
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# --------------------------------------------------
+# 4. CHART: ACCURACY AND BALANCED ACCURACY
+# --------------------------------------------------
+
+p01_results[["Accuracy", "Balanced Accuracy"]].plot(
+    kind="bar",
+    figsize=(10, 5),
+    width=0.75
+)
+plt.title("P01: Accuracy vs Balanced Accuracy")
+plt.ylabel("Score (%)")
+plt.xlabel("Model")
+plt.xticks(rotation=0)
+plt.ylim(0, 100)
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# --------------------------------------------------
+# 5. CHART: PRECISION, RECALL AND F1-SCORE
+# --------------------------------------------------
+
+p01_results[["Precision", "Recall", "F1-score"]].plot(
+    kind="bar",
+    figsize=(11, 5),
+    width=0.8
+)
+plt.title("P01: Precision, Recall and F1-score Comparison")
+plt.ylabel("Score (%)")
+plt.xlabel("Model")
+plt.xticks(rotation=0)
+plt.ylim(0, 100)
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# --------------------------------------------------
+# 6. ACTIVITY-WISE F1-SCORE
+# --------------------------------------------------
+
+activity_f1 = pd.DataFrame(index=label_encoder_dl.classes_)
+
+for name, pred in predictions.items():
+    report = classification_report(
+        y_p01,
+        pred,
+        labels=label_encoder_dl.classes_,
+        output_dict=True,
+        zero_division=0
+    )
+
+    activity_f1[name] = [
+        report[activity]["f1-score"]
+        for activity in label_encoder_dl.classes_
+    ]
+
+print("P01 ACTIVITY-WISE F1-SCORE")
+display((activity_f1 * 100).round(2))
+
+activity_f1.plot(
+    kind="bar",
+    figsize=(14, 6),
+    width=0.8
+)
+plt.title("P01: Activity-wise F1-score Across Four Models")
+plt.ylabel("F1-score (%)")
+plt.xlabel("Activity")
+plt.xticks(rotation=20, ha="right")
+plt.ylim(0, 100)
+plt.legend(title="Model")
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# --------------------------------------------------
+# 7. FOUR CONFUSION MATRICES
+# --------------------------------------------------
+
+fig, axes = plt.subplots(2, 2, figsize=(15, 12))
+axes = axes.flatten()
+
+for ax, (name, pred) in zip(axes, predictions.items()):
+    cm = confusion_matrix(
+        y_p01,
+        pred,
+        labels=label_encoder_dl.classes_
+    )
+
+    sns.heatmap(
+        cm,
+        annot=True,
+        fmt="d",
+        cmap="Blues",
+        xticklabels=label_encoder_dl.classes_,
+        yticklabels=label_encoder_dl.classes_,
+        ax=ax
+    )
+
+    ax.set_title(name)
+    ax.set_xlabel("Predicted Activity")
+    ax.set_ylabel("Actual Activity")
+    ax.tick_params(axis="x", rotation=35)
+    ax.tick_params(axis="y", rotation=0)
+
+plt.suptitle("P01: Confusion Matrices of Four Models", fontsize=16)
+plt.tight_layout()
+plt.show()
+
+# --------------------------------------------------
+# 8. CHART: INFERENCE TIME
+# --------------------------------------------------
+
+plt.figure(figsize=(9, 5))
+plt.bar(
+    list(inference_times.keys()),
+    list(inference_times.values())
+)
+plt.title("P01: Model Inference Time Comparison")
+plt.ylabel("Inference Time (seconds)")
+plt.xlabel("Model")
+plt.xticks(rotation=0)
+plt.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# --------------------------------------------------
+# 9. SAVE RESULTS
+# --------------------------------------------------
+
+p01_results.to_csv("P01_Four_Model_Performance.csv")
+activity_f1.to_csv("P01_Activity_Wise_F1.csv")
+
+print("P01 FOUR-MODEL CHARTS AND GRAPHS COMPLETED")
+print("Saved:")
+print("- P01_Four_Model_Performance.csv")
+print("- P01_Activity_Wise_F1.csv")
