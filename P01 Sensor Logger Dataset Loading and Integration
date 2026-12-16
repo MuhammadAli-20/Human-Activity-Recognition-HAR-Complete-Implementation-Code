@@ -1,0 +1,35 @@
+import pandas as pd
+import os
+
+base_path = "/kaggle/input/datasets/muhammadalio/muhammad-ali"
+
+group_dataframes = []
+
+for folder in sorted(os.listdir(base_path)):
+    folder_path = os.path.join(base_path, folder)
+    accel_path = os.path.join(folder_path, "Accelerometer.csv")
+
+    if os.path.isfile(accel_path):
+        temp_df = pd.read_csv(accel_path)
+
+        temp_df["participant"] = "P01"
+        temp_df["recording"] = folder
+
+        activity = folder.replace("P01_", "")
+        activity = activity.rsplit("_", 1)[0] if activity.rsplit("_", 1)[-1].isdigit() else activity.replace("Trial", "")
+        temp_df["activity"] = activity
+
+        group_dataframes.append(temp_df)
+
+group_df = pd.concat(group_dataframes, ignore_index=True)
+
+print("P01 GROUP DATASET LOADED")
+print("------------------------")
+print("Recordings loaded:", len(group_dataframes))
+print("Dataset shape:", group_df.shape)
+
+print("\nCOLUMN NAMES:")
+print(group_df.columns.tolist())
+
+print("\nFIRST 5 RECORDS:")
+display(group_df.head())
