@@ -1,0 +1,100 @@
+
+# STEP 6: BUILD AND TRAIN 1D CNN MODEL
+
+import tensorflow as tf
+import numpy as np
+import time
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import (
+    Input, Conv1D, BatchNormalization,
+    MaxPooling1D, GlobalAveragePooling1D,
+    Dense, Dropout
+)
+from tensorflow.keras.callbacks import EarlyStopping
+
+# 1. Verify training data
+assert X_dl_train_scaled.shape[1:] == (50, 3)
+assert len(X_dl_train_scaled) == len(y_dl_train_encoded)
+assert len(np.unique(y_dl_train_encoded)) == 5
+
+tf.keras.backend.clear_session()
+tf.keras.utils.set_random_seed(42)
+
+num_classes = len(label_encoder_dl.classes_)
+
+print("=" * 65)
+print("1D CNN MODEL BUILDING")
+print("=" * 65)
+
+print("Training data:", X_dl_train_scaled.shape)
+print("Training labels:", y_dl_train_encoded.shape)
+print("Number of classes:", num_classes)
+
+# 2. Build CNN architecture
+cnn_model = Sequential([
+    Input(shape=(50, 3)),
+
+    Conv1D(64, kernel_size=3, activation="relu"),
+    BatchNormalization(),
+    MaxPooling1D(pool_size=2),
+
+    Conv1D(128, kernel_size=3, activation="relu"),
+    BatchNormalization(),
+    MaxPooling1D(pool_size=2),
+
+    Conv1D(128, kernel_size=3, activation="relu"),
+    GlobalAveragePooling1D(),
+
+    Dense(128, activation="relu"),
+    Dropout(0.4),
+
+    Dense(num_classes, activation="softmax")
+])
+
+# 3. Compile CNN
+cnn_model.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"]
+)
+
+print("\nCNN MODEL SUMMARY")
+cnn_model.summary()
+
+# 4. Early stopping
+cnn_early_stopping = EarlyStopping(
+    monitor="val_loss",
+    patience=4,
+    restore_best_weights=True
+)
+
+# 5. Train CNN
+print("\nCNN MODEL TRAINING STARTED")
+
+cnn_start_time = time.time()
+
+cnn_history = cnn_model.fit(
+    X_dl_train_scaled,
+    y_dl_train_encoded,
+    validation_split=0.15,
+    epochs=20,
+    batch_size=128,
+    callbacks=[cnn_early_stopping],
+    shuffle=True,
+    verbose=1
+)
+
+cnn_training_time = time.time() - cnn_start_time
+
+# 6. Training summary
+print("\n" + "=" * 65)
+print("CNN TRAINING COMPLETED")
+print("=" * 65)
+
+print("Training time:", round(cnn_training_time, 2), "seconds")
+print("Epochs completed:", len(cnn_history.history["loss"]))
+print("Final training accuracy:",
+      round(cnn_history.history["accuracy"][-1] * 100, 2), "%")
+print("Final validation accuracy:",
+      round(cnn_history.history["val_accuracy"][-1] * 100, 2), "%")
