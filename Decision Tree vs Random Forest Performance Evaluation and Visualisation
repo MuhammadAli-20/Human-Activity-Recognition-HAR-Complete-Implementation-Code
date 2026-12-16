@@ -1,0 +1,257 @@
+
+# STEP 6: VISUAL EVALUATION DASHBOARD
+# Decision Tree vs Random Forest
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score, f1_score,
+    confusion_matrix, classification_report,
+    balanced_accuracy_score, cohen_kappa_score,
+    matthews_corrcoef, log_loss,
+    precision_recall_fscore_support,
+    roc_curve, auc
+)
+from sklearn.preprocessing import label_binarize
+
+# -----------------------------------------
+# 1. GENERATE MODEL PREDICTIONS
+# -----------------------------------------
+
+models = {
+    "Decision Tree": dt_model,
+    "Random Forest": rf_model
+}
+
+classes = np.array(sorted(y_train.unique()))
+predictions = {}
+probabilities = {}
+
+for name, model in models.items():
+    predictions[name] = model.predict(X_test)
+    probabilities[name] = model.predict_proba(X_test)
+
+# -----------------------------------------
+# 2. CALCULATE COMPLETE METRICS
+# -----------------------------------------
+
+comparison = []
+class_results = {}
+
+for name, model in models.items():
+
+    pred = predictions[name]
+    cm = confusion_matrix(y_test, pred, labels=classes)
+
+    precision, recall, f1, support = precision_recall_fscore_support(
+        y_test, pred, labels=classes, zero_division=0
+    )
+
+    specificity = []
+    fpr_values = []
+
+    for i in range(len(classes)):
+        tp = cm[i, i]
+        fn = cm[i, :].sum() - tp
+        fp = cm[:, i].sum() - tp
+        tn = cm.sum() - tp - fn - fp
+
+        specificity.append(tn / (tn + fp) if (tn + fp) else 0)
+        fpr_values.append(fp / (fp + tn) if (fp + tn) else 0)
+
+    class_results[name] = pd.DataFrame({
+        "Activity": classes,
+        "Precision": precision * 100,
+        "Recall": recall * 100,
+        "F1-score": f1 * 100,
+        "Specificity": np.array(specificity) * 100,
+        "FPR": np.array(fpr_values) * 100,
+        "Support": support
+    })
+
+    comparison.append({
+        "Model": name,
+        "Accuracy (%)": accuracy_score(y_test, pred) * 100,
+        "Balanced Accuracy (%)": balanced_accuracy_score(y_test, pred) * 100,
+        "Macro Precision (%)": precision_score(y_test, pred, average="macro") * 100,
+        "Macro Recall (%)": recall_score(y_test, pred, average="macro") * 100,
+        "Macro F1 (%)": f1_score(y_test, pred, average="macro") * 100,
+        "Weighted Precision (%)": precision_score(y_test, pred, average="weighted") * 100,
+        "Weighted Recall (%)": recall_score(y_test, pred, average="weighted") * 100,
+        "Weighted F1 (%)": f1_score(y_test, pred, average="weighted") * 100,
+        "Macro Specificity (%)": np.mean(specificity) * 100,
+        "Macro FPR (%)": np.mean(fpr_values) * 100,
+        "Cohen Kappa": cohen_kappa_score(y_test, pred),
+        "MCC": matthews_corrcoef(y_test, pred),
+        "Log Loss": log_loss(y_test, probabilities[name], labels=model.classes_)
+    })
+
+evaluation_results = pd.DataFrame(comparison)
+
+print("COMPLETE MODEL EVALUATION METRICS")
+print("---------------------------------")
+display(evaluation_results.round(4))
+
+# -----------------------------------------
+# 3. CHART 1: OVERALL MODEL COMPARISON
+# -----------------------------------------
+
+metrics_to_plot = [
+    "Accuracy (%)",
+    "Balanced Accuracy (%)",
+    "Macro Precision (%)",
+    "Macro Recall (%)",
+    "Macro F1 (%)",
+    "Weighted F1 (%)",
+    "Macro Specificity (%)",
+    "Macro FPR (%)"
+]
+
+plot_data = evaluation_results.set_index("Model")[metrics_to_plot].T
+
+ax = plot_data.plot(
+    kind="bar",
+    figsize=(14, 7),
+    width=0.8
+)
+
+ax.set_title(
+    "Decision Tree vs Random Forest: Overall Performance",
+    fontsize=15,
+    fontweight="bold"
+)
+ax.set_ylabel("Score (%)")
+ax.set_xlabel("Evaluation Metrics")
+ax.set_ylim(0, 105)
+ax.legend(title="ML Models")
+ax.tick_params(axis="x", rotation=35)
+ax.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+plt.show()
+
+# -----------------------------------------
+# 4. CHART 2: ACTIVITY-WISE F1-SCORE
+# -----------------------------------------
+
+activity_f1 = pd.DataFrame({
+    "Decision Tree": class_results["Decision Tree"]["F1-score"].values,
+    "Random Forest": class_results["Random Forest"]["F1-score"].values
+}, index=classes)
+
+ax = activity_f1.plot(
+    kind="bar",
+    figsize=(12, 6),
+    width=0.8
+)
+
+ax.set_title(
+    "Activity Recognition: F1-Score by Activity",
+    fontsize=15,
+    fontweight="bold"
+)
+ax.set_ylabel("F1-score (%)")
+ax.set_xlabel("Human Activities")
+ax.set_ylim(0, 105)
+ax.legend(title="ML Models")
+ax.grid(axis="y", alpha=0.3)
+plt.xticks(rotation=0)
+plt.tight_layout()
+plt.show()
+
+# -----------------------------------------
+# 5. CHART 3: CONFUSION MATRICES
+# -----------------------------------------
+
+fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+
+for ax, name in zip(axes, models.keys()):
+    cm = confusion_matrix(
+        y_test, predictions[name], labels=classes
+    )
+
+    image = ax.imshow(cm, interpolation="nearest")
+    ax.set_title(name, fontsize=14, fontweight="bold")
+    ax.set_xlabel("Predicted Activity")
+    ax.set_ylabel("Actual Activity")
+    ax.set_xticks(range(len(classes)))
+    ax.set_yticks(range(len(classes)))
+    ax.set_xticklabels(classes, rotation=35, ha="right")
+    ax.set_yticklabels(classes)
+
+    for i in range(cm.shape[0]):
+        for j in range(cm.shape[1]):
+            ax.text(j, i, str(cm[i, j]),
+                    ha="center", va="center", fontsize=9)
+
+    fig.colorbar(image, ax=ax)
+
+fig.suptitle(
+    "Confusion Matrix: Public WISDM Activity Recognition",
+    fontsize=15,
+    fontweight="bold"
+)
+plt.tight_layout()
+plt.show()
+
+# -----------------------------------------
+# 6. CHART 4: MULTICLASS ROC CURVES
+# -----------------------------------------
+
+y_test_binary = label_binarize(y_test, classes=classes)
+
+fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+
+for ax, name in zip(axes, models.keys()):
+
+    probs = probabilities[name]
+
+    for i, activity in enumerate(classes):
+        fpr, tpr, _ = roc_curve(
+            y_test_binary[:, i], probs[:, i]
+        )
+        roc_auc = auc(fpr, tpr)
+
+        ax.plot(
+            fpr, tpr,
+            label=f"{activity} (AUC = {roc_auc:.3f})"
+        )
+
+    ax.plot([0, 1], [0, 1], linestyle="--")
+    ax.set_title(name, fontsize=14, fontweight="bold")
+    ax.set_xlabel("False Positive Rate")
+    ax.set_ylabel("True Positive Rate")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1.05)
+    ax.legend(loc="lower right", fontsize=8)
+    ax.grid(alpha=0.3)
+
+fig.suptitle(
+    "Multiclass ROC Curves: Activity Recognition",
+    fontsize=15,
+    fontweight="bold"
+)
+plt.tight_layout()
+plt.show()
+
+# -----------------------------------------
+# 7. FINAL CLASS-WISE METRICS
+# -----------------------------------------
+
+for name in models:
+    print("\n", name.upper(), "- ACTIVITY-WISE METRICS")
+    display(class_results[name].round(3))
+
+# -----------------------------------------
+# 8. CLASSIFICATION REPORTS
+# -----------------------------------------
+
+for name in models:
+    print("\n", name.upper(), "CLASSIFICATION REPORT")
+    print(classification_report(
+        y_test,
+        predictions[name],
+        labels=classes,
+        zero_division=0
+    ))
