@@ -1,0 +1,23 @@
+
+# STEP 4: BUILD AND TRAIN DECISION TREE
+
+from sklearn.tree import DecisionTreeClassifier
+import time
+
+dt_model = DecisionTreeClassifier(random_state=42)
+
+start_time = time.time()
+
+dt_model.fit(X_train, y_train)
+
+dt_training_time = time.time() - start_time
+
+print("DECISION TREE MODEL")
+print("-------------------")
+print("Model:", dt_model)
+print("Training status: SUCCESSFUL")
+print("Training windows:", len(X_train))
+print("Features:", X_train.shape[1])
+print("Tree depth:", dt_model.get_depth())
+print("Number of leaves:", dt_model.get_n_leaves())
+print("Training time:", round(dt_training_time, 2), "seconds")
