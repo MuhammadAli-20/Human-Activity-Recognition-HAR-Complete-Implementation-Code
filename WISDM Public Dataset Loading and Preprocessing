@@ -1,0 +1,42 @@
+import pandas as pd
+import numpy as np
+import glob
+import os
+
+raw_path = "/kaggle/input/datasets/muhammadalio/wisdm-dataset/wisdm-dataset/wisdm-dataset/raw/phone/accel"
+
+accel_files = sorted(glob.glob(os.path.join(raw_path, "*.txt")))
+
+columns = ["user", "activity", "timestamp", "x", "y", "z"]
+
+dataframes = []
+
+for file in accel_files:
+    temp_df = pd.read_csv(
+        file,
+        header=None,
+        names=columns,
+        dtype=str
+    )
+    temp_df["source_file"] = os.path.basename(file)
+    dataframes.append(temp_df)
+
+public_df = pd.concat(dataframes, ignore_index=True)
+
+# Remove trailing semicolons and whitespace
+for col in columns:
+    public_df[col] = public_df[col].str.strip().str.rstrip(";")
+
+print("PUBLIC WISDM DATASET LOADED")
+print("---------------------------")
+print("Files loaded:", len(accel_files))
+print("Dataset shape:", public_df.shape)
+
+print("\nFIRST 5 RECORDS:")
+display(public_df.head())
+
+print("\nDATA TYPES:")
+print(public_df.dtypes)
+
+print("\nUNIQUE PARTICIPANTS:", public_df["user"].nunique())
+print("UNIQUE ACTIVITIES:", sorted(public_df["activity"].unique()))
