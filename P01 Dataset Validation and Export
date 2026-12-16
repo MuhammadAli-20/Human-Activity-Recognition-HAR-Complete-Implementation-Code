@@ -1,0 +1,53 @@
+
+# FINAL P01 DATASET VALIDATION AND EXPORT
+
+import numpy as np
+
+group_cleaned_df = group_df.drop(
+    columns=["time_interval"]
+).copy()
+
+# Final quality checks
+missing_values = group_cleaned_df.isnull().sum().sum()
+duplicate_records = group_cleaned_df.duplicated().sum()
+invalid_sensor_values = (
+    ~np.isfinite(group_cleaned_df[["x", "y", "z"]])
+).sum().sum()
+
+expected_activities = {
+    "Walking", "Jogging", "Sitting",
+    "Standing", "Upstairs", "Downstairs"
+}
+
+actual_activities = set(group_cleaned_df["activity"].unique())
+
+# Stop export if validation fails
+assert missing_values == 0, "Missing values detected"
+assert duplicate_records == 0, "Duplicate records detected"
+assert invalid_sensor_values == 0, "Invalid sensor values detected"
+assert actual_activities == expected_activities, "Activity labels mismatch"
+assert group_cleaned_df["recording"].nunique() == 18
+
+# Export final cleaned dataset
+output_path = "/kaggle/working/P01_Group_Cleaned_Dataset.csv"
+group_cleaned_df.to_csv(output_path, index=False)
+
+# Final summary
+print("FINAL P01 CLEANED DATASET SUMMARY")
+print("---------------------------------")
+print("Participant:", group_cleaned_df["participant"].iloc[0])
+print("Dataset shape:", group_cleaned_df.shape)
+print("Total records:", len(group_cleaned_df))
+print("Total columns:", len(group_cleaned_df.columns))
+print("Recordings:", group_cleaned_df["recording"].nunique())
+print("Activities:", group_cleaned_df["activity"].nunique())
+print("Missing values:", missing_values)
+print("Duplicate records:", duplicate_records)
+print("Invalid sensor values:", invalid_sensor_values)
+print("Median sampling interval:", round(intervals.median(), 5), "seconds")
+
+print("\nACTIVITY DISTRIBUTION")
+print(group_cleaned_df["activity"].value_counts())
+
+print("\nDATASET SAVED SUCCESSFULLY")
+print("File:", output_path)
